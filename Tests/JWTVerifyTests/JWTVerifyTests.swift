@@ -3,11 +3,21 @@
 import Testing
 @testable import JWTVerify
 
-@Suite("JWTVerify")
-struct JWTVerifyTests {
-    @Test("replace me with the first real test")
-    func placeholder() {
-        // Initial scaffold test. Replace with real coverage as you implement.
-        #expect(true)
+@Suite("JWTVerifyError + JWTAlgorithm")
+struct ErrorAndAlgorithmTests {
+    @Test("JWTVerifyError cases compile-check")
+    func errorCases() {
+        let e: JWTVerifyError = .malformedToken
+        switch e {
+        case .malformedToken, .invalidBase64, .unsupportedAlgorithm,
+             .algorithmMismatch, .signatureMismatch, .invalidKey:
+            #expect(true)
+        }
+    }
+
+    @Test("JWTAlgorithm RFC 7518 names")
+    func algorithmNames() {
+        #expect(JWTAlgorithm.hs256.rfc7518Name == "HS256")
+        #expect(JWTAlgorithm.es256.rfc7518Name == "ES256")
     }
 }
