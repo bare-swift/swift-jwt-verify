@@ -21,3 +21,37 @@ struct ErrorAndAlgorithmTests {
         #expect(JWTAlgorithm.es256.rfc7518Name == "ES256")
     }
 }
+
+@Suite("Base64URL")
+struct Base64URLTests {
+    @Test("decodes the RFC 7515 § A.1 header segment")
+    func rfcHeader() throws {
+        // {"typ":"JWT",CR LF SP "alg":"HS256"} → eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9
+        let bytes = try Base64URL.decode("eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9")
+        let s = String(decoding: bytes, as: UTF8.self)
+        #expect(s == "{\"typ\":\"JWT\",\u{0D}\u{0A} \"alg\":\"HS256\"}")
+    }
+
+    @Test("handles unpadded input")
+    func unpadded() throws {
+        // "any" → "YW55" (4 chars, no padding needed)
+        // "an"  → "YW4" (URL-safe unpadded)
+        // "a"   → "YQ"  (URL-safe unpadded)
+        #expect(try Base64URL.decode("YW55") == [0x61, 0x6E, 0x79])
+        #expect(try Base64URL.decode("YW4") == [0x61, 0x6E])
+        #expect(try Base64URL.decode("YQ") == [0x61])
+    }
+
+    @Test("URL-safe alphabet ('-' and '_' instead of '+' and '/')")
+    func urlSafeAlphabet() throws {
+        // Bytes [0xFB, 0xFF, 0xFE] in standard Base64 = "+//+"; URL-safe = "-__-"
+        #expect(try Base64URL.decode("-__-") == [0xFB, 0xFF, 0xFE])
+    }
+
+    @Test("rejects malformed Base64URL")
+    func invalid() {
+        #expect(throws: JWTVerifyError.invalidBase64) {
+            try Base64URL.decode("!not!base64!")
+        }
+    }
+}
