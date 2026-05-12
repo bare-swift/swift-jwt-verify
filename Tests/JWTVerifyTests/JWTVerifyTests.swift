@@ -129,3 +129,47 @@ struct HS256Tests {
         }
     }
 }
+
+@Suite("ES256")
+struct ES256Tests {
+    /// RFC 7515 Appendix A.3: ES256 worked example.
+    /// JWK public key (x, y as Base64URL):
+    ///   x = "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU"
+    ///   y = "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"
+    /// Combined into 65-byte x963 uncompressed form: 0x04 || x || y.
+    static func rfcPublicKey() throws -> [UInt8] {
+        let x = try Base64URL.decode("f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU")
+        let y = try Base64URL.decode("x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0")
+        return [0x04] + x + y
+    }
+
+    @Test("verifies the RFC 7515 § A.3 worked example")
+    func rfcA3() throws {
+        let token = "eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q"
+        let parts = try JWTVerify.split(token)
+        let sig = try Base64URL.decode(parts.signatureB64)
+        let key = try Self.rfcPublicKey()
+        try Verifier.verifyES256(signingInput: parts.signingInput, signature: sig, publicKey: key)
+    }
+
+    @Test("rejects signature with tampered byte")
+    func tamperedSignature() throws {
+        let parts = try JWTVerify.split("eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q")
+        var sig = try Base64URL.decode(parts.signatureB64)
+        sig[0] ^= 0x01
+        let key = try Self.rfcPublicKey()
+        #expect(throws: JWTVerifyError.signatureMismatch) {
+            try Verifier.verifyES256(signingInput: parts.signingInput, signature: sig, publicKey: key)
+        }
+    }
+
+    @Test("rejects malformed public key (wrong length)")
+    func malformedKey() throws {
+        let badKey: [UInt8] = [0x04, 0x00, 0x00, 0x00]
+        let parts = try JWTVerify.split("eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJqb2UifQ.DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q")
+        let sig = try Base64URL.decode(parts.signatureB64)
+        #expect(throws: JWTVerifyError.invalidKey) {
+            try Verifier.verifyES256(signingInput: parts.signingInput, signature: sig, publicKey: badKey)
+        }
+    }
+}
