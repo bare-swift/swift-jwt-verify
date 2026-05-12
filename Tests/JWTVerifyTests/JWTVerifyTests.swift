@@ -173,3 +173,44 @@ struct ES256Tests {
         }
     }
 }
+
+@Suite("JWTVerifier API")
+struct JWTVerifierAPITests {
+    @Test("HS256 verifier returns header + payload bytes on success")
+    func hs256Success() throws {
+        let key: [UInt8] = HS256Tests.rfcKey
+        let verifier = JWTVerifier(algorithm: .hs256, key: key)
+        let token = "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+        let verified = try verifier.verify(token)
+        #expect(String(decoding: verified.headerBytes, as: UTF8.self).contains("HS256"))
+        #expect(String(decoding: verified.payloadBytes, as: UTF8.self).contains("joe"))
+    }
+
+    @Test("rejects algorithm mismatch (HS256 verifier, ES256 token)")
+    func algorithmMismatch() throws {
+        let verifier = JWTVerifier(algorithm: .hs256, key: HS256Tests.rfcKey)
+        let token = "eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJqb2UifQ.DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q"
+        #expect(throws: JWTVerifyError.self) {
+            _ = try verifier.verify(token)
+        }
+    }
+
+    @Test("rejects unsupported algorithm (RS256)")
+    func unsupportedAlgorithm() throws {
+        // Header = {"alg":"RS256"} → eyJhbGciOiJSUzI1NiJ9
+        let verifier = JWTVerifier(algorithm: .hs256, key: HS256Tests.rfcKey)
+        let token = "eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJqb2UifQ.fakesig"
+        #expect(throws: JWTVerifyError.self) {
+            _ = try verifier.verify(token)
+        }
+    }
+
+    @Test("ES256 verifier with RFC A.3 token")
+    func es256Success() throws {
+        let key = try ES256Tests.rfcPublicKey()
+        let verifier = JWTVerifier(algorithm: .es256, key: key)
+        let token = "eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q"
+        let verified = try verifier.verify(token)
+        #expect(String(decoding: verified.headerBytes, as: UTF8.self).contains("ES256"))
+    }
+}
