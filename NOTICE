@@ -4,5 +4,10 @@ Copyright (c) 2026 The bare-swift Project Authors.
 This product is licensed under the Apache License, Version 2.0, with LLVM
 exceptions. See LICENSE for details.
 
-This product includes software derived from the Rust crate `(none)`.
-See (none) for the original sources and license.
+This product is a clean-room Swift implementation of RFC 7515 (JSON Web
+Signature) and RFC 7518 (JSON Web Algorithms) — verify-only, restricted to
+HS256 and ES256.
+
+This product wraps swift-crypto (https://github.com/apple/swift-crypto)
+for the underlying HMAC-SHA256 and ECDSA P-256 + SHA-256 primitives.
+swift-crypto is Apache 2.0-licensed; see its LICENSE for details.
