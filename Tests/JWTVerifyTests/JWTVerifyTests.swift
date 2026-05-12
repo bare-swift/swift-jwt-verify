@@ -55,3 +55,37 @@ struct Base64URLTests {
         }
     }
 }
+
+@Suite("Token splitter")
+struct TokenSplitTests {
+    @Test("splits valid three-segment token")
+    func validToken() throws {
+        let token = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UifQ.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+        let parts = try JWTVerify.split(token)
+        #expect(parts.headerB64 == "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9")
+        #expect(parts.payloadB64 == "eyJpc3MiOiJqb2UifQ")
+        #expect(parts.signatureB64 == "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+        #expect(parts.signingInput == Array("eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UifQ".utf8))
+    }
+
+    @Test("rejects two-segment token")
+    func tooFewSegments() {
+        #expect(throws: JWTVerifyError.malformedToken) {
+            _ = try JWTVerify.split("a.b")
+        }
+    }
+
+    @Test("rejects four-segment token (JWE has 5; we don't support either)")
+    func tooManySegments() {
+        #expect(throws: JWTVerifyError.malformedToken) {
+            _ = try JWTVerify.split("a.b.c.d")
+        }
+    }
+
+    @Test("rejects empty segment")
+    func emptySegment() {
+        #expect(throws: JWTVerifyError.malformedToken) {
+            _ = try JWTVerify.split("a..c")
+        }
+    }
+}
