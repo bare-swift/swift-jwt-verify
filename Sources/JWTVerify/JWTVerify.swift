@@ -148,3 +148,58 @@ extension JWTAlgorithm {
         }
     }
 }
+
+/// JWS-compact JWT signer. Sendable + value-type; construct once and reuse.
+///
+/// Mirrors ``JWTVerifier``'s shape — `(algorithm, key)` config + a single
+/// operation function. The `key` bytes are algorithm-dependent:
+/// - `.hs256`: arbitrary-length HMAC secret bytes (symmetric — same as
+///   the matching verifier).
+/// - `.es256`: 32-byte P-256 private key in raw scalar form (matches
+///   swift-crypto's `P256.Signing.PrivateKey(rawRepresentation:)`). The
+///   matching ES256 verifier uses the 65-byte x963 uncompressed public
+///   key (`0x04 || x || y`); derive it via
+///   `priv.publicKey.x963Representation` from the same swift-crypto key
+///   pair.
+public struct JWTSigner: Sendable {
+    public let algorithm: JWTAlgorithm
+    public let key: [UInt8]
+
+    public init(algorithm: JWTAlgorithm, key: [UInt8]) {
+        self.algorithm = algorithm
+        self.key = key
+    }
+
+    /// Sign a payload as a JWS-compact JWT.
+    ///
+    /// Emits canonical header `{"alg":"...","typ":"JWT"}` and the
+    /// algorithm-specific signature.
+    ///
+    /// - Parameter payload: raw JSON-encoded claim bytes. Caller does
+    ///   the JSON encoding.
+    /// - Throws: ``JWTVerifyError/invalidKey`` if `algorithm == .es256`
+    ///   and `key` bytes don't parse as a valid P-256 private scalar.
+    ///   HS256 signing is total — no failure modes.
+    /// - Returns: a 3-segment JWS-compact string
+    ///   (`<headerB64>.<payloadB64>.<signatureB64>`).
+    public func sign(_ payload: [UInt8]) throws(JWTVerifyError) -> String {
+        let headerBytes: [UInt8]
+        switch algorithm {
+        case .hs256: headerBytes = Signer.headerHS256
+        case .es256: headerBytes = Signer.headerES256
+        }
+        let h = Base64URL.encode(headerBytes)
+        let p = Base64URL.encode(payload)
+        let signingInput = Array((h + "." + p).utf8)
+
+        let signature: [UInt8]
+        switch algorithm {
+        case .hs256:
+            signature = Signer.signHS256(signingInput: signingInput, key: key)
+        case .es256:
+            signature = try Signer.signES256(signingInput: signingInput, privateKey: key)
+        }
+        let s = Base64URL.encode(signature)
+        return h + "." + p + "." + s
+    }
+}
