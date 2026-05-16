@@ -19,6 +19,12 @@ enum Base64URL {
         }
     }
 
+    /// Encode bytes as a Base64URL string without padding (JWS-compact form).
+    /// Wraps swift-base64's `.urlSafeNoPadding` variant.
+    static func encode(_ bytes: [UInt8]) -> String {
+        Base64.encode(bytes, variant: .urlSafeNoPadding)
+    }
+
     private static func padIfNeeded(_ s: String) -> String {
         let mod = s.count % 4
         if mod == 0 { return s }
