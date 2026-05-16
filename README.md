@@ -1,13 +1,13 @@
 # swift-jwt-verify
 
-JWS-compact JWT verifier **and signer** (HS256 + ES256) — Sendable, Foundation-free public API; wraps swift-crypto.
+JWS-compact JWT verifier **and signer** (HS256 + ES256 + ES384 + ES512 + EdDSA, with optional `kid`) — Sendable, Foundation-free public API; wraps swift-crypto.
 
 Part of the [bare-swift](https://github.com/bare-swift) ecosystem. The package name is preserved despite v0.2 adding signing; a possible rename to `swift-jwt` is a future consideration.
 
 ## Install
 
 ```swift
-.package(url: "https://github.com/bare-swift/swift-jwt-verify.git", from: "0.2.0")
+.package(url: "https://github.com/bare-swift/swift-jwt-verify.git", from: "0.3.0")
 ```
 
 ```swift
@@ -73,22 +73,83 @@ let token = try signer.sign(payload)
 let verified = try verifier.verify(token)
 ```
 
+### ES384 / ES512 sign + verify round-trip (v0.3+)
+
+ES384 and ES512 follow the same pattern as ES256, with larger key + signature sizes:
+
+```swift
+import Crypto
+import JWTVerify
+
+// ES384: 48-byte private scalar / 97-byte x963 public key / 96-byte signature
+let priv = P384.Signing.PrivateKey()
+let signer = JWTSigner(algorithm: .es384, key: Array(priv.rawRepresentation))
+let verifier = JWTVerifier(algorithm: .es384, key: Array(priv.publicKey.x963Representation))
+let token = try signer.sign(payload)
+let verified = try verifier.verify(token)
+
+// ES512: 66-byte private scalar / 133-byte x963 public key / 132-byte signature
+let priv = P521.Signing.PrivateKey()
+let signer = JWTSigner(algorithm: .es512, key: Array(priv.rawRepresentation))
+let verifier = JWTVerifier(algorithm: .es512, key: Array(priv.publicKey.x963Representation))
+```
+
+### EdDSA (Ed25519) sign + verify round-trip (v0.3+)
+
+EdDSA is notably different from the ECDSA family: 32-byte seed + 32-byte public key (no x963 wrapper), 64-byte signature.
+
+```swift
+import Crypto
+import JWTVerify
+
+let priv = Curve25519.Signing.PrivateKey()
+let signer = JWTSigner(
+    algorithm: .eddsa,
+    key: Array(priv.rawRepresentation)              // 32-byte seed
+)
+let verifier = JWTVerifier(
+    algorithm: .eddsa,
+    key: Array(priv.publicKey.rawRepresentation)    // 32-byte raw — NOT x963
+)
+let token = try signer.sign(payload)
+let verified = try verifier.verify(token)
+```
+
+### Multi-key verifier scenarios with `kid` (v0.3+)
+
+For consumers that rotate keys, pass `kid:` to include a JWS `kid` ("key ID") header field:
+
+```swift
+let signer = JWTSigner(algorithm: .es256, key: privateKeyBytes, kid: "2026-Q2")
+let token = try signer.sign(payload)
+// emitted header: {"alg":"ES256","typ":"JWT","kid":"2026-Q2"}
+```
+
+`kid` lookup on the verify side is the caller's responsibility — `JWTVerifier` verifies against a single configured key. Adopters typically parse the header `kid` field themselves and pick the matching `JWTVerifier` from a keychain.
+
+Default `kid: nil` preserves v0.2 byte-for-byte canonical header output (`{"alg":"...","typ":"JWT"}`).
+
 ## Public API
 
 - `JWTVerifier(algorithm: JWTAlgorithm, key: [UInt8])` — value type, Sendable.
 - `JWTVerifier.verify(_ token: String) throws(JWTVerifyError) -> Verified`
-- `JWTSigner(algorithm: JWTAlgorithm, key: [UInt8])` — value type, Sendable. *(v0.2+)*
+- `JWTSigner(algorithm: JWTAlgorithm, key: [UInt8], kid: String? = nil)` — value type, Sendable. *(v0.2+; `kid` v0.3+)*
 - `JWTSigner.sign(_ payload: [UInt8]) throws(JWTVerifyError) -> String` *(v0.2+)*
 - `Verified` — `headerBytes: [UInt8]`, `payloadBytes: [UInt8]`.
-- `JWTAlgorithm` — `.hs256`, `.es256`.
+- `JWTAlgorithm` — `.hs256`, `.es256`, `.es384`, `.es512`, `.eddsa`.
 - `JWTVerifyError` typed-throws enum (6 cases).
 
 ## Supported algorithms
 
-- **HS256** (HMAC-SHA256) — symmetric, secret-key verification.
-- **ES256** (ECDSA P-256 + SHA-256) — asymmetric, public-key verification.
+| Algorithm | Signer key | Verifier key | Signature |
+|---|---|---|---|
+| `.hs256` | HMAC secret (any length) | Same (symmetric) | 32B |
+| `.es256` | 32B P-256 raw scalar | 65B P-256 x963 (`0x04 \|\| x \|\| y`) | 64B R\|\|S |
+| `.es384` | 48B P-384 raw scalar | 97B P-384 x963 | 96B R\|\|S |
+| `.es512` | 66B P-521 raw scalar | 133B P-521 x963 | 132B R\|\|S |
+| `.eddsa` | 32B Ed25519 seed | **32B Ed25519 raw** (no x963 wrapper) | 64B raw |
 
-Other algorithms (RS256, PS256, ES384, ES512, EdDSA, …) are deferred to v0.3+.
+Other algorithms (RS256, RS384, RS512, PS256) are deferred to v0.4+ pending swift-crypto's RSA SPI stabilization.
 
 ## Dependencies
 
@@ -108,14 +169,14 @@ Other algorithms (RS256, PS256, ES384, ES512, EdDSA, …) are deferred to v0.3+.
 - ES256 signatures are decoded from the RFC 7515 § 3.4 raw `r || s` form
   (64 bytes) before validation.
 
-## Out of scope (deferred to v0.3+)
+## Out of scope (deferred to v0.4+)
 
-- **RS256 / RS384 / RS512 / PS256 / ES384 / ES512 / EdDSA.** Phase 20+ candidates.
-- **Header customization (kid / jku / x5u / cty).** v0.2 emits canonical `{"alg":"...","typ":"JWT"}` only.
+- **RS256 / RS384 / RS512 / PS256.** Pending swift-crypto's RSA API moving out of `_RSA` experimental SPI.
+- **Header customization beyond `kid` (`jku` / `x5u` / `cty`).** v0.3 supports `kid` only.
 - **Claim builder helpers / JSON encoder integration.** Caller produces `[UInt8]` JSON payload.
 - **JWK / JWKS endpoint fetching.** Caller supplies raw key bytes.
 - **JSON claim parsing.** Use `swift-jwt-claims` (Phase 11 Tranche 11D).
-- **JWT.io test vector parity.** v0.2 uses RFC 7515 worked-example vectors only for verification; round-trip tests cover signing.
+- **JWE / JWS-JSON serialization.** v0.3 covers JWS-compact only.
 
 ## Documentation
 

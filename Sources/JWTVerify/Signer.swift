@@ -41,3 +41,70 @@ enum Signer {
         }
     }
 }
+
+extension Signer {
+    /// Canonical JWS header bytes for ES384. Field order `alg` then `typ`.
+    static let headerES384: [UInt8] = Array(#"{"alg":"ES384","typ":"JWT"}"#.utf8)
+
+    /// Canonical JWS header bytes for ES512. Field order `alg` then `typ`.
+    static let headerES512: [UInt8] = Array(#"{"alg":"ES512","typ":"JWT"}"#.utf8)
+
+    /// Canonical JWS header bytes for EdDSA. Field order `alg` then `typ`.
+    static let headerEdDSA: [UInt8] = Array(#"{"alg":"EdDSA","typ":"JWT"}"#.utf8)
+
+    /// ECDSA P-384 over `signingInput` with a 48-byte raw private scalar.
+    /// Returns the 96-byte R||S concatenated signature (RFC 7518 § 3.4).
+    static func signES384(signingInput: [UInt8], privateKey: [UInt8]) throws(JWTVerifyError) -> [UInt8] {
+        guard privateKey.count == 48 else { throw .invalidKey }
+        let pk: P384.Signing.PrivateKey
+        do {
+            pk = try P384.Signing.PrivateKey(rawRepresentation: privateKey)
+        } catch {
+            throw .invalidKey
+        }
+        do {
+            let sig = try pk.signature(for: Data(signingInput))
+            return Array(sig.rawRepresentation)
+        } catch {
+            throw .invalidKey
+        }
+    }
+
+    /// ECDSA P-521 over `signingInput` with a 66-byte raw private scalar.
+    /// Returns the 132-byte R||S concatenated signature (RFC 7518 § 3.4).
+    static func signES512(signingInput: [UInt8], privateKey: [UInt8]) throws(JWTVerifyError) -> [UInt8] {
+        guard privateKey.count == 66 else { throw .invalidKey }
+        let pk: P521.Signing.PrivateKey
+        do {
+            pk = try P521.Signing.PrivateKey(rawRepresentation: privateKey)
+        } catch {
+            throw .invalidKey
+        }
+        do {
+            let sig = try pk.signature(for: Data(signingInput))
+            return Array(sig.rawRepresentation)
+        } catch {
+            throw .invalidKey
+        }
+    }
+
+    /// EdDSA / Ed25519 over `signingInput`. `privateKey` is the 32-byte seed
+    /// (matches swift-crypto's `Curve25519.Signing.PrivateKey(rawRepresentation:)`).
+    /// Returns the raw 64-byte signature. Ed25519's `.signature(for:)` returns
+    /// `Data` directly (not a typed `ECDSASignature` struct).
+    static func signEdDSA(signingInput: [UInt8], privateKey: [UInt8]) throws(JWTVerifyError) -> [UInt8] {
+        guard privateKey.count == 32 else { throw .invalidKey }
+        let pk: Curve25519.Signing.PrivateKey
+        do {
+            pk = try Curve25519.Signing.PrivateKey(rawRepresentation: privateKey)
+        } catch {
+            throw .invalidKey
+        }
+        do {
+            let sig = try pk.signature(for: Data(signingInput))
+            return Array(sig)
+        } catch {
+            throw .invalidKey
+        }
+    }
+}

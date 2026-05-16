@@ -102,6 +102,12 @@ public struct JWTVerifier: Sendable {
             try Verifier.verifyHS256(signingInput: parts.signingInput, signature: signature, key: key)
         case .es256:
             try Verifier.verifyES256(signingInput: parts.signingInput, signature: signature, publicKey: key)
+        case .es384:
+            try Verifier.verifyES384(signingInput: parts.signingInput, signature: signature, publicKey: key)
+        case .es512:
+            try Verifier.verifyES512(signingInput: parts.signingInput, signature: signature, publicKey: key)
+        case .eddsa:
+            try Verifier.verifyEdDSA(signingInput: parts.signingInput, signature: signature, publicKey: key)
         }
         return Verified(headerBytes: headerBytes, payloadBytes: payloadBytes)
     }
@@ -139,11 +145,14 @@ public struct JWTVerifier: Sendable {
 
 extension JWTAlgorithm {
     /// Reverse lookup from RFC 7518 name to `JWTAlgorithm`. Returns nil
-    /// for names this v0.1 doesn't support (RS256, ES384, etc.).
+    /// for names this version doesn't support (RS256, PS256, etc.).
     static func fromName(_ name: String) -> JWTAlgorithm? {
         switch name {
         case "HS256": return .hs256
         case "ES256": return .es256
+        case "ES384": return .es384
+        case "ES512": return .es512
+        case "EdDSA": return .eddsa
         default: return nil
         }
     }
@@ -161,32 +170,51 @@ extension JWTAlgorithm {
 ///   key (`0x04 || x || y`); derive it via
 ///   `priv.publicKey.x963Representation` from the same swift-crypto key
 ///   pair.
+/// - `.es384`: 48-byte P-384 raw private scalar; verifier uses 97-byte x963.
+/// - `.es512`: 66-byte P-521 raw private scalar; verifier uses 133-byte x963.
+/// - `.eddsa`: 32-byte Ed25519 seed; verifier uses 32-byte raw public key
+///   (Ed25519 has no x963 wrapper — use `priv.publicKey.rawRepresentation`).
+///
+/// Pass `kid:` to include a JWS `kid` ("key ID") header field for
+/// multi-key verifier scenarios. Default `nil` preserves v0.2 canonical
+/// header output byte-for-byte.
 public struct JWTSigner: Sendable {
     public let algorithm: JWTAlgorithm
     public let key: [UInt8]
+    /// Optional JWS `kid` header value (RFC 7515 § 4.1.4). When `nil` the
+    /// emitted header is the canonical static `{"alg":"...","typ":"JWT"}`.
+    public let kid: String?
 
-    public init(algorithm: JWTAlgorithm, key: [UInt8]) {
+    public init(algorithm: JWTAlgorithm, key: [UInt8], kid: String? = nil) {
         self.algorithm = algorithm
         self.key = key
+        self.kid = kid
     }
 
     /// Sign a payload as a JWS-compact JWT.
     ///
-    /// Emits canonical header `{"alg":"...","typ":"JWT"}` and the
-    /// algorithm-specific signature.
+    /// Emits header `{"alg":"...","typ":"JWT"}` (with optional `"kid":"..."`
+    /// appended when ``kid`` is non-nil) and the algorithm-specific signature.
     ///
     /// - Parameter payload: raw JSON-encoded claim bytes. Caller does
     ///   the JSON encoding.
-    /// - Throws: ``JWTVerifyError/invalidKey`` if `algorithm == .es256`
-    ///   and `key` bytes don't parse as a valid P-256 private scalar.
+    /// - Throws: ``JWTVerifyError/invalidKey`` if the key bytes for an
+    ///   asymmetric algorithm don't parse as a valid private key.
     ///   HS256 signing is total — no failure modes.
     /// - Returns: a 3-segment JWS-compact string
     ///   (`<headerB64>.<payloadB64>.<signatureB64>`).
     public func sign(_ payload: [UInt8]) throws(JWTVerifyError) -> String {
         let headerBytes: [UInt8]
-        switch algorithm {
-        case .hs256: headerBytes = Signer.headerHS256
-        case .es256: headerBytes = Signer.headerES256
+        if let kid {
+            headerBytes = JWTSigner.buildHeader(algorithm: algorithm.rfc7518Name, kid: kid)
+        } else {
+            switch algorithm {
+            case .hs256: headerBytes = Signer.headerHS256
+            case .es256: headerBytes = Signer.headerES256
+            case .es384: headerBytes = Signer.headerES384
+            case .es512: headerBytes = Signer.headerES512
+            case .eddsa: headerBytes = Signer.headerEdDSA
+            }
         }
         let h = Base64URL.encode(headerBytes)
         let p = Base64URL.encode(payload)
@@ -198,8 +226,36 @@ public struct JWTSigner: Sendable {
             signature = Signer.signHS256(signingInput: signingInput, key: key)
         case .es256:
             signature = try Signer.signES256(signingInput: signingInput, privateKey: key)
+        case .es384:
+            signature = try Signer.signES384(signingInput: signingInput, privateKey: key)
+        case .es512:
+            signature = try Signer.signES512(signingInput: signingInput, privateKey: key)
+        case .eddsa:
+            signature = try Signer.signEdDSA(signingInput: signingInput, privateKey: key)
         }
         let s = Base64URL.encode(signature)
         return h + "." + p + "." + s
+    }
+
+    /// Build dynamic JWS header bytes with optional `kid` field. Escapes
+    /// `"` and `\` in the kid value per JSON spec; assumes other characters
+    /// pass through (typical kid values are alphanumerics + `-_.:` which
+    /// don't need escaping in JSON strings).
+    internal static func buildHeader(algorithm: String, kid: String?) -> [UInt8] {
+        var out = Array(#"{"alg":""#.utf8)
+        out.append(contentsOf: algorithm.utf8)
+        out.append(contentsOf: Array(#"","typ":"JWT""#.utf8))
+        if let kid {
+            out.append(contentsOf: Array(#","kid":""#.utf8))
+            for ch in kid.utf8 {
+                if ch == 0x22 || ch == 0x5C {
+                    out.append(0x5C)
+                }
+                out.append(ch)
+            }
+            out.append(0x22)
+        }
+        out.append(0x7D)
+        return out
     }
 }

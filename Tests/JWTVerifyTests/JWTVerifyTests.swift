@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+import Crypto
 import Testing
 @testable import JWTVerify
 
@@ -19,6 +20,20 @@ struct ErrorAndAlgorithmTests {
     func algorithmNames() {
         #expect(JWTAlgorithm.hs256.rfc7518Name == "HS256")
         #expect(JWTAlgorithm.es256.rfc7518Name == "ES256")
+        #expect(JWTAlgorithm.es384.rfc7518Name == "ES384")
+        #expect(JWTAlgorithm.es512.rfc7518Name == "ES512")
+        #expect(JWTAlgorithm.eddsa.rfc7518Name == "EdDSA")
+    }
+
+    @Test("JWTAlgorithm.fromName round-trips all supported names")
+    func algorithmFromName() {
+        #expect(JWTAlgorithm.fromName("HS256") == .hs256)
+        #expect(JWTAlgorithm.fromName("ES256") == .es256)
+        #expect(JWTAlgorithm.fromName("ES384") == .es384)
+        #expect(JWTAlgorithm.fromName("ES512") == .es512)
+        #expect(JWTAlgorithm.fromName("EdDSA") == .eddsa)
+        #expect(JWTAlgorithm.fromName("RS256") == nil)
+        #expect(JWTAlgorithm.fromName("PS256") == nil)
     }
 }
 
@@ -212,5 +227,46 @@ struct JWTVerifierAPITests {
         let token = "eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q"
         let verified = try verifier.verify(token)
         #expect(String(decoding: verified.headerBytes, as: UTF8.self).contains("ES256"))
+    }
+}
+
+@Suite("JWTVerifier ES384/ES512/EdDSA round-trips")
+struct AsymmetricRoundTripTests {
+    private static let payload: [UInt8] = Array(#"{"sub":"alice","iat":1700000000}"#.utf8)
+
+    @Test("ES384 sign → verify round-trip via JWTVerifier")
+    func es384RoundTrip() throws(JWTVerifyError) {
+        let priv = P384.Signing.PrivateKey()
+        let privBytes = Array(priv.rawRepresentation)
+        let pubBytes = Array(priv.publicKey.x963Representation)
+        let signer = JWTSigner(algorithm: .es384, key: privBytes)
+        let verifier = JWTVerifier(algorithm: .es384, key: pubBytes)
+        let token = try signer.sign(Self.payload)
+        let verified = try verifier.verify(token)
+        #expect(verified.payloadBytes == Self.payload)
+    }
+
+    @Test("ES512 sign → verify round-trip via JWTVerifier")
+    func es512RoundTrip() throws(JWTVerifyError) {
+        let priv = P521.Signing.PrivateKey()
+        let privBytes = Array(priv.rawRepresentation)
+        let pubBytes = Array(priv.publicKey.x963Representation)
+        let signer = JWTSigner(algorithm: .es512, key: privBytes)
+        let verifier = JWTVerifier(algorithm: .es512, key: pubBytes)
+        let token = try signer.sign(Self.payload)
+        let verified = try verifier.verify(token)
+        #expect(verified.payloadBytes == Self.payload)
+    }
+
+    @Test("EdDSA sign → verify round-trip via JWTVerifier")
+    func eddsaRoundTrip() throws(JWTVerifyError) {
+        let priv = Curve25519.Signing.PrivateKey()
+        let privBytes = Array(priv.rawRepresentation)
+        let pubBytes = Array(priv.publicKey.rawRepresentation)
+        let signer = JWTSigner(algorithm: .eddsa, key: privBytes)
+        let verifier = JWTVerifier(algorithm: .eddsa, key: pubBytes)
+        let token = try signer.sign(Self.payload)
+        let verified = try verifier.verify(token)
+        #expect(verified.payloadBytes == Self.payload)
     }
 }

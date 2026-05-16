@@ -20,6 +20,21 @@ struct SignerTests {
         return (Array(priv.rawRepresentation), Array(priv.publicKey.x963Representation))
     }
 
+    private static func newES384Pair() -> (privateKey: [UInt8], publicKey: [UInt8]) {
+        let priv = P384.Signing.PrivateKey()
+        return (Array(priv.rawRepresentation), Array(priv.publicKey.x963Representation))
+    }
+
+    private static func newES512Pair() -> (privateKey: [UInt8], publicKey: [UInt8]) {
+        let priv = P521.Signing.PrivateKey()
+        return (Array(priv.rawRepresentation), Array(priv.publicKey.x963Representation))
+    }
+
+    private static func newEdDSAPair() -> (privateKey: [UInt8], publicKey: [UInt8]) {
+        let priv = Curve25519.Signing.PrivateKey()
+        return (Array(priv.rawRepresentation), Array(priv.publicKey.rawRepresentation))
+    }
+
     // MARK: - 1. HS256 determinism
 
     @Test("HS256 sign is deterministic across repeated calls")
@@ -180,5 +195,173 @@ struct SignerTests {
         #expect(!token.contains("+"))
         #expect(!token.contains("/"))
         #expect(!token.contains("="))
+    }
+
+    // MARK: - 14. ES384 round-trip
+
+    @Test("ES384 sign → verify round-trip with generated key pair")
+    func es384RoundTrip() throws(JWTVerifyError) {
+        let pair = Self.newES384Pair()
+        let signer = JWTSigner(algorithm: .es384, key: pair.privateKey)
+        let verifier = JWTVerifier(algorithm: .es384, key: pair.publicKey)
+        let token = try signer.sign(Self.largePayload)
+        let verified = try verifier.verify(token)
+        #expect(verified.payloadBytes == Self.largePayload)
+    }
+
+    // MARK: - 15. ES384 wrong key length
+
+    @Test("ES384 sign with 47-byte private key throws invalidKey")
+    func es384WrongKeyLength() {
+        let signer = JWTSigner(algorithm: .es384, key: Array(repeating: 0x01, count: 47))
+        do {
+            _ = try signer.sign(Self.payload)
+            Issue.record("expected throw")
+        } catch JWTVerifyError.invalidKey {
+            // expected
+        } catch {
+            Issue.record("unexpected error: \(error)")
+        }
+    }
+
+    // MARK: - 16. ES384 signature length
+
+    @Test("ES384 signature segment decodes to 96 bytes")
+    func es384SignatureLength() throws(JWTVerifyError) {
+        let pair = Self.newES384Pair()
+        let signer = JWTSigner(algorithm: .es384, key: pair.privateKey)
+        let token = try signer.sign(Self.payload)
+        let parts = token.split(separator: ".", maxSplits: 2, omittingEmptySubsequences: false)
+        #expect(parts.count == 3)
+        let sigBytes = try Base64URL.decode(String(parts[2]))
+        #expect(sigBytes.count == 96)
+    }
+
+    // MARK: - 17. ES512 round-trip
+
+    @Test("ES512 sign → verify round-trip with generated key pair")
+    func es512RoundTrip() throws(JWTVerifyError) {
+        let pair = Self.newES512Pair()
+        let signer = JWTSigner(algorithm: .es512, key: pair.privateKey)
+        let verifier = JWTVerifier(algorithm: .es512, key: pair.publicKey)
+        let token = try signer.sign(Self.largePayload)
+        let verified = try verifier.verify(token)
+        #expect(verified.payloadBytes == Self.largePayload)
+    }
+
+    // MARK: - 18. ES512 wrong key length
+
+    @Test("ES512 sign with 65-byte private key throws invalidKey")
+    func es512WrongKeyLength() {
+        let signer = JWTSigner(algorithm: .es512, key: Array(repeating: 0x01, count: 65))
+        do {
+            _ = try signer.sign(Self.payload)
+            Issue.record("expected throw")
+        } catch JWTVerifyError.invalidKey {
+            // expected
+        } catch {
+            Issue.record("unexpected error: \(error)")
+        }
+    }
+
+    // MARK: - 19. ES512 signature length
+
+    @Test("ES512 signature segment decodes to 132 bytes")
+    func es512SignatureLength() throws(JWTVerifyError) {
+        let pair = Self.newES512Pair()
+        let signer = JWTSigner(algorithm: .es512, key: pair.privateKey)
+        let token = try signer.sign(Self.payload)
+        let parts = token.split(separator: ".", maxSplits: 2, omittingEmptySubsequences: false)
+        #expect(parts.count == 3)
+        let sigBytes = try Base64URL.decode(String(parts[2]))
+        #expect(sigBytes.count == 132)
+    }
+
+    // MARK: - 20. EdDSA round-trip
+
+    @Test("EdDSA sign → verify round-trip with generated key pair")
+    func eddsaRoundTrip() throws(JWTVerifyError) {
+        let pair = Self.newEdDSAPair()
+        let signer = JWTSigner(algorithm: .eddsa, key: pair.privateKey)
+        let verifier = JWTVerifier(algorithm: .eddsa, key: pair.publicKey)
+        let token = try signer.sign(Self.largePayload)
+        let verified = try verifier.verify(token)
+        #expect(verified.payloadBytes == Self.largePayload)
+    }
+
+    // MARK: - 21. EdDSA wrong key length
+
+    @Test("EdDSA sign with 31-byte private key throws invalidKey")
+    func eddsaWrongKeyLength() {
+        let signer = JWTSigner(algorithm: .eddsa, key: Array(repeating: 0x01, count: 31))
+        do {
+            _ = try signer.sign(Self.payload)
+            Issue.record("expected throw")
+        } catch JWTVerifyError.invalidKey {
+            // expected
+        } catch {
+            Issue.record("unexpected error: \(error)")
+        }
+    }
+
+    // MARK: - 22. EdDSA signature length
+
+    @Test("EdDSA signature segment decodes to 64 bytes")
+    func eddsaSignatureLength() throws(JWTVerifyError) {
+        let pair = Self.newEdDSAPair()
+        let signer = JWTSigner(algorithm: .eddsa, key: pair.privateKey)
+        let token = try signer.sign(Self.payload)
+        let parts = token.split(separator: ".", maxSplits: 2, omittingEmptySubsequences: false)
+        #expect(parts.count == 3)
+        let sigBytes = try Base64URL.decode(String(parts[2]))
+        #expect(sigBytes.count == 64)
+    }
+
+    // MARK: - 23. EdDSA symmetric key sizes
+
+    @Test("EdDSA private + public key bytes are both 32 (no x963 wrapper)")
+    func eddsaSymmetricKeyBytes() {
+        let pair = Self.newEdDSAPair()
+        #expect(pair.privateKey.count == 32)
+        #expect(pair.publicKey.count == 32)
+    }
+
+    // MARK: - 24. kid=nil preserves v0.2 canonical header
+
+    @Test("kid: nil preserves v0.2 byte-for-byte canonical header")
+    func kidNilCanonicalHeader() throws(JWTVerifyError) {
+        let signer = JWTSigner(algorithm: .hs256, key: Self.hsSecret, kid: nil)
+        let token = try signer.sign(Self.payload)
+        let parts = token.split(separator: ".", maxSplits: 2, omittingEmptySubsequences: false)
+        #expect(parts.count == 3)
+        let headerBytes = try Base64URL.decode(String(parts[0]))
+        let headerString = String(decoding: headerBytes, as: UTF8.self)
+        #expect(headerString == #"{"alg":"HS256","typ":"JWT"}"#)
+    }
+
+    // MARK: - 25. kid=value emits kid in header
+
+    @Test("kid: 'key-1' emits {\"alg\":\"HS256\",\"typ\":\"JWT\",\"kid\":\"key-1\"}")
+    func kidEmitsHeader() throws(JWTVerifyError) {
+        let signer = JWTSigner(algorithm: .hs256, key: Self.hsSecret, kid: "key-1")
+        let token = try signer.sign(Self.payload)
+        let parts = token.split(separator: ".", maxSplits: 2, omittingEmptySubsequences: false)
+        #expect(parts.count == 3)
+        let headerBytes = try Base64URL.decode(String(parts[0]))
+        let headerString = String(decoding: headerBytes, as: UTF8.self)
+        #expect(headerString == #"{"alg":"HS256","typ":"JWT","kid":"key-1"}"#)
+    }
+
+    // MARK: - 26. kid value with quote escapes
+
+    @Test("kid value with embedded quote is JSON-escaped")
+    func kidQuoteEscaped() throws(JWTVerifyError) {
+        let signer = JWTSigner(algorithm: .hs256, key: Self.hsSecret, kid: "has\"quote")
+        let token = try signer.sign(Self.payload)
+        let parts = token.split(separator: ".", maxSplits: 2, omittingEmptySubsequences: false)
+        #expect(parts.count == 3)
+        let headerBytes = try Base64URL.decode(String(parts[0]))
+        let headerString = String(decoding: headerBytes, as: UTF8.self)
+        #expect(headerString == #"{"alg":"HS256","typ":"JWT","kid":"has\"quote"}"#)
     }
 }

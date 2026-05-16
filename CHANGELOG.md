@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-05-16
+
+### Added
+- **3 new JWT algorithms** for sign + verify:
+  - `JWTAlgorithm.es384` — ECDSA P-384 + SHA-384 (RFC 7518 § 3.4). 48-byte private scalar; 97-byte x963 public key.
+  - `JWTAlgorithm.es512` — ECDSA P-521 + SHA-512 (RFC 7518 § 3.4). 66-byte private scalar; 133-byte x963 public key.
+  - `JWTAlgorithm.eddsa` — EdDSA via Ed25519 (RFC 8037). 32-byte seed; 32-byte raw public key (NOT x963).
+- **Optional `kid` header customization** on `JWTSigner`. `JWTSigner(algorithm:, key:, kid:)` — when `kid != nil`, the emitted JWS header includes `"kid":"<value>"`. v0.2 callers continue to get the canonical static header `{"alg":"...","typ":"JWT"}` byte-for-byte.
+- 18 new tests covering all three algorithms (round-trip + error cases + signature length) and `kid` emission (nil canonical regression + non-nil dynamic header + quote escaping). Total package tests: 50.
+
+### Dependencies
+- No new dependencies. swift-crypto + swift-base64 already in v0.1.
+
+### Key bytes (new algorithms)
+
+| Algorithm | Signer key | Verifier key | Signature |
+|---|---|---|---|
+| `.es384` | 48B P-384 raw scalar | 97B P-384 x963 (`0x04 \|\| x \|\| y`) | 96B R\|\|S |
+| `.es512` | 66B P-521 raw scalar | 133B P-521 x963 | 132B R\|\|S |
+| `.eddsa` | 32B Ed25519 seed | **32B Ed25519 raw** (no x963 wrapper) | 64B raw |
+
+Adopters derive each pair via swift-crypto:
+- ES384/ES512: `priv.rawRepresentation` (signer) + `priv.publicKey.x963Representation` (verifier).
+- EdDSA: `priv.rawRepresentation` (signer) + `priv.publicKey.rawRepresentation` (verifier).
+
+### Migration (v0.2 → v0.3)
+- **Additive only — non-breaking.** All v0.2 APIs unchanged.
+- `JWTSigner(algorithm:, key:)` call sites continue to work; `kid` has a default of `nil`.
+- `JWTVerifier` API surface unchanged.
+
+### Out of scope (deferred to v0.4+)
+- RS256 / RS384 / RS512 / PS256 (swift-crypto's RSA API still under `_RSA` experimental SPI).
+- `jku` / `x5u` / `cty` headers.
+- JWE / JWK / JWKS.
+- Claim builder helpers.
+- Package rename `swift-jwt-verify` → `swift-jwt`.
+
+### Phase 21
+- Tranche 21A of [RFC-0026](https://github.com/bare-swift/bare-swift/blob/main/rfcs/0026-phase-21-anchor-swift-jwt-verify-v0.3-algorithm-expansion.md). Closes the algorithm-completion deferral for ECDSA + EdDSA families.
+
 ## [0.2.0] - 2026-05-16
 
 ### Added
