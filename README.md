@@ -7,7 +7,7 @@ Part of the [bare-swift](https://github.com/bare-swift) ecosystem. The package n
 ## Install
 
 ```swift
-.package(url: "https://github.com/bare-swift/swift-jwt-verify.git", from: "0.3.0")
+.package(url: "https://github.com/bare-swift/swift-jwt-verify.git", from: "0.3.1")
 ```
 
 ```swift
@@ -156,7 +156,7 @@ Other algorithms (RS256, RS384, RS512, PS256) are deferred to v0.4+ pending swif
 - `swift-base64` 0.1.0 — Base64URL codec.
 - `swift-crypto` 3.0+ — HMAC + ECDSA primitives.
 
-(Foundation is imported **internally** to bridge to swift-crypto's `Data`-based API. The public API of swift-jwt-verify is Foundation-free.)
+> **Foundation note.** This package does not import Foundation itself, but it depends on [swift-crypto](https://github.com/apple/swift-crypto), which links Foundation transitively. Per [RFC-0045](https://github.com/bare-swift/bare-swift/blob/main/rfcs/0045-phase-39-anchor-server-primitives-arc.md) decision D1, swift-crypto is the one sanctioned Foundation-linking dependency, for auth-tier packages only.
 
 ## Security notes
 
