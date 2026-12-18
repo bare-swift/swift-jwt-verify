@@ -7,7 +7,7 @@ Part of the [bare-swift](https://github.com/bare-swift) ecosystem. The package n
 ## Install
 
 ```swift
-.package(url: "https://github.com/bare-swift/swift-jwt-verify.git", from: "0.3.0")
+.package(url: "https://github.com/bare-swift/swift-jwt-verify.git", from: "0.3.1")
 ```
 
 ```swift

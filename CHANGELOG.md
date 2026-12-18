@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-18
+
 ### Changed
 - `JWTVerify` no longer imports Foundation. Signing inputs, signatures and keys are passed to swift-crypto as `[UInt8]` instead of being copied into `Data`, which also drops one allocation per sign/verify call. Public API unchanged.
 
