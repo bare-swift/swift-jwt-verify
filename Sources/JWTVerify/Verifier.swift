@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Copyright (c) 2026 The bare-swift Project Authors.
 
-import Crypto
-import Foundation  // internal use only — bridge to swift-crypto's Data API
+import Crypto  // swift-crypto still links Foundation transitively; this target no longer imports it directly
 
 /// Internal signature-verification primitives. Public entry point is
 /// ``JWTVerifier/verify(_:)``.
@@ -13,7 +12,7 @@ enum Verifier {
         let symmetricKey = SymmetricKey(data: key)
         let ok = HMAC<SHA256>.isValidAuthenticationCode(
             signature,
-            authenticating: Data(signingInput),
+            authenticating: signingInput,
             using: symmetricKey
         )
         if !ok { throw .signatureMismatch }
@@ -41,7 +40,7 @@ extension Verifier {
         } catch {
             throw .signatureMismatch
         }
-        if !pk.isValidSignature(sig, for: Data(signingInput)) {
+        if !pk.isValidSignature(sig, for: signingInput) {
             throw .signatureMismatch
         }
     }
@@ -66,7 +65,7 @@ extension Verifier {
         } catch {
             throw .signatureMismatch
         }
-        if !pk.isValidSignature(sig, for: Data(signingInput)) {
+        if !pk.isValidSignature(sig, for: signingInput) {
             throw .signatureMismatch
         }
     }
@@ -89,7 +88,7 @@ extension Verifier {
         } catch {
             throw .signatureMismatch
         }
-        if !pk.isValidSignature(sig, for: Data(signingInput)) {
+        if !pk.isValidSignature(sig, for: signingInput) {
             throw .signatureMismatch
         }
     }
@@ -106,7 +105,7 @@ extension Verifier {
         } catch {
             throw .invalidKey
         }
-        if !pk.isValidSignature(Data(signature), for: Data(signingInput)) {
+        if !pk.isValidSignature(signature, for: signingInput) {
             throw .signatureMismatch
         }
     }

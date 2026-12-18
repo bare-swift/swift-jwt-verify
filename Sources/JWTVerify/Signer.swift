@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Copyright (c) 2026 The bare-swift Project Authors.
 
-import Crypto
-import Foundation  // internal use only — bridge to swift-crypto's Data API
+import Crypto  // swift-crypto still links Foundation transitively; this target no longer imports it directly
 
 /// Internal JWS-compact signing primitives. Public entry point is
 /// ``JWTSigner/sign(_:)``. Mirror of ``Verifier``.
@@ -34,7 +33,7 @@ enum Signer {
             throw .invalidKey
         }
         do {
-            let sig = try pk.signature(for: Data(signingInput))
+            let sig = try pk.signature(for: signingInput)
             return Array(sig.rawRepresentation)
         } catch {
             throw .invalidKey
@@ -63,7 +62,7 @@ extension Signer {
             throw .invalidKey
         }
         do {
-            let sig = try pk.signature(for: Data(signingInput))
+            let sig = try pk.signature(for: signingInput)
             return Array(sig.rawRepresentation)
         } catch {
             throw .invalidKey
@@ -81,7 +80,7 @@ extension Signer {
             throw .invalidKey
         }
         do {
-            let sig = try pk.signature(for: Data(signingInput))
+            let sig = try pk.signature(for: signingInput)
             return Array(sig.rawRepresentation)
         } catch {
             throw .invalidKey
@@ -91,7 +90,7 @@ extension Signer {
     /// EdDSA / Ed25519 over `signingInput`. `privateKey` is the 32-byte seed
     /// (matches swift-crypto's `Curve25519.Signing.PrivateKey(rawRepresentation:)`).
     /// Returns the raw 64-byte signature. Ed25519's `.signature(for:)` returns
-    /// `Data` directly (not a typed `ECDSASignature` struct).
+    /// raw signature bytes directly (not a typed `ECDSASignature` struct).
     static func signEdDSA(signingInput: [UInt8], privateKey: [UInt8]) throws(JWTVerifyError) -> [UInt8] {
         guard privateKey.count == 32 else { throw .invalidKey }
         let pk: Curve25519.Signing.PrivateKey
@@ -101,7 +100,7 @@ extension Signer {
             throw .invalidKey
         }
         do {
-            let sig = try pk.signature(for: Data(signingInput))
+            let sig = try pk.signature(for: signingInput)
             return Array(sig)
         } catch {
             throw .invalidKey
